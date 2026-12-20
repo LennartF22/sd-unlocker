@@ -1,0 +1,31 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+
+  upload:
+    needs: build
+    runs-on: ubuntu-26.04
+
+    steps:
+      - name: Download Firmware Artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: '*.uf2'
+          path: dist
+          merge-multiple: true
+
+      - name: Upload Release Assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.event.release.tag_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: gh release upload "$TAG_NAME" dist/* -R "$REPOSITORY" --clobber

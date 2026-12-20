@@ -2,53 +2,62 @@ name: Build
 
 on:
   push:
-    tags:
-      - 'v*'
   workflow_dispatch:
+  workflow_call:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   PICO_SDK_PATH: ${{ github.workspace }}/pico-sdk
+  PICOTOOL_FETCH_FROM_GIT_PATH: ${{ github.workspace }}/picotool
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
 
     steps:
       - name: Checkout Project
-        uses: actions/checkout@v6
-        with:
-          submodules: true
+        uses: actions/checkout@v7
 
       - name: Checkout Pico SDK
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           repository: raspberrypi/pico-sdk
           path: pico-sdk
-          submodules: true
           ref: 2.0.0
+
+      - name: Init TinyUSB Submodule
+        run: git -C pico-sdk submodule update --init --depth 1 lib/tinyusb
 
       - name: Install Toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake gcc-arm-none-eabi libnewlib-arm-none-eabi
+          sudo apt-get install -y --no-install-recommends build-essential cmake gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib
 
-      - name: Configure Build
-        run: cmake -S . -B build
+      - name: Build Firmware
+        run: |
+          mkdir -p dist
+          for board in pico pico2; do
+            cmake -S . -B "build-${board}" -DPICO_BOARD="${board}"
+            cmake --build "build-${board}" --parallel
+            cp "build-${board}/sd-unlocker.uf2" "dist/sd-unlocker-${board}.uf2"
+          done
 
-      - name: Build
-        run: cmake --build build --parallel
-
-      - name: Upload Artifact
-        uses: actions/upload-artifact@v6
+      - name: Upload Pico Artifact
+        uses: actions/upload-artifact@v7
         with:
-          name: sd-unlocker-firmware
-          path: build/sd-unlocker.uf2
+          name: sd-unlocker-pico.uf2
+          path: dist/sd-unlocker-pico.uf2
+          archive: false
 
-      #- name: Release
-      #  if: startsWith(github.ref, 'refs/tags/')
-      #  uses: softprops/action-gh-release@v1
-      #  with:
-      #    files: build/sd-unlocker.uf2
+      - name: Upload Pico 2 Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: sd-unlocker-pico2.uf2
+          path: dist/sd-unlocker-pico2.uf2
+          archive: false
