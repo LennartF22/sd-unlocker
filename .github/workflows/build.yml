@@ -29,7 +29,7 @@ jobs:
         with:
           repository: raspberrypi/pico-sdk
           path: pico-sdk
-          ref: 2.0.0
+          ref: 2.3.1
 
       - name: Init TinyUSB Submodule
         run: git -C pico-sdk submodule update --init --depth 1 lib/tinyusb
